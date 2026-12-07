@@ -19,7 +19,7 @@ from .const import (
     CONF_OUTDOOR_SENSOR,
     CONF_ROOM_SENSOR,
     MODE_CLASSIC,
-    MODE_WITH_ROOM_TEMP,
+    MODE_EXPONENT,
     SW_VERSION,
 )
 
@@ -179,15 +179,24 @@ class HeatingCurveSensor(SensorEntity):
         max_flow: float,
         calculation_mode: str,
         room_influence: float = 1.0,
+        room_feedback: bool = False,
     ) -> float:
         """Calculate flow temperature based on heating curve.
 
         Classic:
            T_flow = T_target + slope * (T_target - T_outdoor) + level
 
-        With room temperature feedback:
-           T_flow = T_target + slope * (T_target - T_outdoor) + level
-                    + factor * (T_target - T_room_actual)
+        Exponent (EN 442 radiator curve):
+           diff = max(T_target - T_outdoor, 0.0)
+           T_flow = T_target + slope * 20 * (diff / 20) ** (1 / 1.3) + level
+
+        The exponent mode applies a 1/1.3 (~0.77) radiator exponent to match
+        real-world radiator heat output - tailing off sharply as the outdoor
+        temperature approaches the target room temperature.
+
+        Room temperature feedback (optional, via the Room Temperature Feedback
+        switch) adds the deviation-based correction on top of any mode:
+           T_flow += factor * (T_target - T_room_actual)
 
         A room colder than the target raises the flow temperature, a room
         warmer than the target lowers it.
@@ -200,19 +209,28 @@ class HeatingCurveSensor(SensorEntity):
             room_temp_target: Target room temperature in °C
             min_flow: Minimum flow temperature in °C
             max_flow: Maximum flow temperature in °C
-            calculation_mode: "classic" or "with_room_temp"
+            calculation_mode: "classic" or "exponent"
             room_influence: Dimensionless factor for the room deviation
+            room_feedback: Whether room temperature feedback is enabled
 
         Returns:
             Calculated flow temperature in °C (clamped to min/max)
         """
-        flow_temp = (
-            room_temp_target
-            + curve_slope * (room_temp_target - outdoor_temp)
-            + curve_level
-        )
+        if calculation_mode == MODE_EXPONENT:
+            diff = max(room_temp_target - outdoor_temp, 0.0)
+            flow_temp = (
+                room_temp_target
+                + curve_slope * 20.0 * ((diff / 20.0) ** (1.0 / 1.3))
+                + curve_level
+            )
+        else:
+            flow_temp = (
+                room_temp_target
+                + curve_slope * (room_temp_target - outdoor_temp)
+                + curve_level
+            )
 
-        if calculation_mode == MODE_WITH_ROOM_TEMP and room_temp is not None:
+        if room_feedback and room_temp is not None:
             flow_temp += room_influence * (room_temp_target - room_temp)
 
         flow_temp = max(min_flow, min(max_flow, flow_temp))
@@ -232,6 +250,7 @@ class HeatingCurveSensor(SensorEntity):
         calculation_mode = state.get("calculation_mode", MODE_CLASSIC)
         hysteresis = state.get("hysteresis", 1.0)
         room_influence = state.get("room_influence", 1.0)
+        room_feedback = state.get("room_feedback", False)
 
         if self._outdoor_temp is not None:
             new_value = self.calculate_flow_temperature(
@@ -244,6 +263,7 @@ class HeatingCurveSensor(SensorEntity):
                 max_flow=max_flow,
                 calculation_mode=calculation_mode,
                 room_influence=room_influence,
+                room_feedback=room_feedback,
             )
             
             if self._last_output is None:
@@ -281,17 +301,27 @@ class HeatingCurveSensor(SensorEntity):
             attrs["room_sensor"] = self._room_sensor
             attrs["room_temperature_actual"] = self._room_temp
             attrs["room_influence"] = state.get("room_influence", 1.0)
+            attrs["room_feedback"] = state.get("room_feedback", False)
         
         return attrs
 
     @property
     def available(self) -> bool:
-        """Return True if entity is available."""
+        """Return True if entity is available.
+
+        The outdoor temperature is always required. When Room Temperature
+        Feedback is enabled, the room temperature is part of the calculation,
+        so it is required too - otherwise the sensor would silently report a
+        value without the feedback correction.
+        """
         entry_data = self.hass.data[DOMAIN][self._config_entry.entry_id]
         state = entry_data["state"]
-        calculation_mode = state.get("calculation_mode", MODE_CLASSIC)
-        
-        if calculation_mode == MODE_CLASSIC:
-            return self._outdoor_temp is not None
-        
-        return self._outdoor_temp is not None and self._room_temp is not None
+        room_feedback = state.get("room_feedback", False)
+
+        if self._outdoor_temp is None:
+            return False
+
+        if room_feedback and self._room_temp is None:
+            return False
+
+        return True

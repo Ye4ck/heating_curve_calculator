@@ -10,7 +10,7 @@ from homeassistant.const import Platform
 _LOGGER = logging.getLogger(__name__)
 
 DOMAIN = "heating_curve"
-PLATFORMS = [Platform.SENSOR, Platform.NUMBER, Platform.SELECT]
+PLATFORMS = [Platform.SENSOR, Platform.NUMBER, Platform.SELECT, Platform.SWITCH]
 
 CARD_FILENAME = "heating-curve-card.js"
 # Stable, unversioned URL: the user adds this once as a manual Lovelace
@@ -88,6 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "calculation_mode": "classic",
             "hysteresis": 1.0,
             "room_influence": 1.0,
+            "room_feedback": False,
         }
     }
 

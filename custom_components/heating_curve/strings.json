@@ -36,7 +36,7 @@
     "calculation_mode": {
       "options": {
         "classic": "Classic",
-        "with_room_temp": "With Room Temperature"
+        "exponent": "Exponent (EN 442 radiator curve)"
       }
     }
   },
@@ -67,6 +67,11 @@
     "select": {
       "calculation_mode": {
         "name": "Calculation Mode"
+      }
+    },
+    "switch": {
+      "room_feedback": {
+        "name": "Room Temperature Feedback"
       }
     },
     "sensor": {

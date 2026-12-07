@@ -13,7 +13,7 @@ from .const import (
     DOMAIN,
     CONF_CALCULATION_MODE,
     MODE_CLASSIC,
-    MODE_WITH_ROOM_TEMP,
+    MODE_EXPONENT,
     DEFAULT_CALCULATION_MODE,
     SW_VERSION,
 )
@@ -37,7 +37,7 @@ class HeatingCurveSelect(SelectEntity, RestoreEntity):
 
     _attr_has_entity_name = True
     _attr_icon = "mdi:calculator"
-    _attr_options = [MODE_CLASSIC, MODE_WITH_ROOM_TEMP]
+    _attr_options = [MODE_CLASSIC, MODE_EXPONENT]
 
     def __init__(
         self,
