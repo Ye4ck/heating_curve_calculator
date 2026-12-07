@@ -16,7 +16,8 @@ A Home Assistant custom integration for calculating optimal flow temperature bas
 - 🌡️ **Dynamic Flow Temperature Calculation** - Automatically calculates optimal flow temperature based on outdoor conditions
 - 📊 **Two Calculation Modes**:
   - Classic mode (based on target room temperature)
-  - Room temperature feedback mode (uses actual room temperature)
+  - Exponent mode (EN 442 radiator curve)
+- 🔁 **Room Temperature Feedback** - Optional switch that corrects the flow temperature using the actual room temperature, in any mode
 - 🎚️ **Fully Adjustable Parameters** - All parameters can be adjusted via Number and Select entities
 - 🔄 **Hysteresis Support** - Prevents frequent temperature changes and reduces wear on heating system
 - 🎛️ **Real-time Updates** - Changes take effect immediately without restarting
@@ -67,8 +68,12 @@ All heating parameters can be adjusted anytime via the created Number entities:
 
 #### Calculation Mode (Select Entity)
 
-- **Classic** - Uses target room temperature for calculation
-- **With Room Temperature** - Corrects the flow temperature by the deviation between target and actual room temperature (requires room sensor)
+- **Classic** - Linear curve based on the target room temperature
+- **Exponent** - Exponent (EN 442 radiator curve)
+
+#### Room Temperature Feedback (Switch Entity)
+
+- **Room Temperature Feedback** - When enabled, adds `room_influence × (T_room_target - T_room_actual)` to the flow temperature on top of whichever calculation mode is active. Requires a room sensor.
 
 ### How It Works
 
@@ -79,13 +84,20 @@ All heating parameters can be adjusted anytime via the created Number entities:
 T_flow = T_room_target + slope × (T_room_target - T_outdoor) + level
 ```
 
-**With Room Temperature Mode:**
+**Exponent Mode:**
 ```
-T_flow = T_room_target + slope × (T_room_target - T_outdoor) + level
-         + factor × (T_room_target - T_room_actual)
+diff = max(T_room_target - T_outdoor, 0.0)
+T_flow = T_room_target + slope × 20 × (diff / 20)^(1 / 1.3) + level
 ```
 
-A room colder than the target raises the flow temperature, a room warmer than the target lowers it. `factor` is the **Room Influence** (default 1.0, dimensionless): with 1.0, every Kelvin of room deviation changes the flow temperature by 1 K. The Room Influence entity only exists if a room sensor is configured.
+Applies a 1/1.3 (~0.77) radiator exponent to match real-world radiator heat output — trailing off sharply as outdoor temperature approaches room target temperature.
+
+**Room Temperature Feedback (optional, in either mode):**
+```
+T_flow = T_flow + factor × (T_room_target - T_room_actual)
+```
+
+A room colder than the target raises the flow temperature, a room warmer than the target lowers it. `factor` is the **Room Influence** (default 1.0, dimensionless): with 1.0, every Kelvin of room deviation changes the flow temperature by 1 K. The Room Influence number entity and the Room Temperature Feedback switch only exist if a room sensor is configured.
 
 The result is clamped between min and max flow temperature.
 
@@ -128,6 +140,9 @@ The integration creates the following entities:
 #### Select Entity
 - `select.[name]_calculation_mode` - Calculation Mode
 
+#### Switch Entity
+- `switch.[name]_room_temperature_feedback` - Room Temperature Feedback (only with room sensor)
+
 ### Sensor Attributes
 
 The flow temperature sensor provides additional attributes:
@@ -136,6 +151,7 @@ The flow temperature sensor provides additional attributes:
 outdoor_temperature: 5.2
 room_temperature_actual: 21.3  # if room sensor configured
 room_influence: 1.0  # if room sensor configured
+room_feedback: false  # if room sensor configured
 curve_slope: 1.4
 curve_level: 0.0
 room_temperature_target: 20.0
@@ -196,6 +212,10 @@ title: Heating Curve
 
 The graph shows the calculated curve across the configured outdoor temperature range, dashed lines for min/max flow temperature, and a marker with a shaded band for the current flow temperature ± hysteresis. Curve Level and Hysteresis are shown in Kelvin (K), since they represent temperature *differences*, not absolute temperatures. The card automatically follows Home Assistant's configured language (English/German) and unit system (°C/°F).
 
+<p align="center">
+  <img src="heating_curve_card.png" width="500" alt="Heating Curve Card">
+</p>
+
 ### Support
 
 - 🐛 [Report Issues](https://github.com/Ye4ck/heating_curve_calculator/issues)
@@ -211,7 +231,8 @@ Eine Home Assistant Custom Integration zur Berechnung der optimalen Vorlauftempe
 - 🌡️ **Dynamische Vorlauftemperatur-Berechnung** - Berechnet automatisch die optimale Vorlauftemperatur basierend auf den Außenbedingungen
 - 📊 **Zwei Berechnungsmodi**:
   - Klassischer Modus (basierend auf Raum-Solltemperatur)
-  - Raumtemperatur-Rückkopplungs-Modus (verwendet tatsächliche Raumtemperatur)
+  - Exponent-Modus (EN-442-Heizkörperkurve)
+- 🔁 **Raumtemperatur-Rückkopplung** - Optionaler Schalter, der die Vorlauftemperatur in jedem Modus anhand der tatsächlichen Raumtemperatur korrigiert
 - 🎚️ **Vollständig anpassbare Parameter** - Alle Parameter können über Number- und Select-Entitäten angepasst werden
 - 🔄 **Hysterese-Unterstützung** - Verhindert häufige Temperaturänderungen und reduziert Verschleiß der Heizungsanlage
 - 🎛️ **Echtzeit-Updates** - Änderungen wirken sofort ohne Neustart
@@ -262,8 +283,12 @@ Alle Heizparameter können jederzeit über die erstellten Number-Entitäten ange
 
 #### Berechnungsmodus (Select-Entität)
 
-- **Klassisch** - Verwendet Raum-Solltemperatur für Berechnung
-- **Mit Raumtemperatur** - Korrigiert die Vorlauftemperatur anhand der Abweichung zwischen Raum-Soll und Raum-Ist (benötigt Raumsensor)
+- **Klassisch** - Lineare Kurve basierend auf der Raum-Solltemperatur
+- **Exponent** - Exponent (EN-442-Heizkörperkurve)
+
+#### Raumtemperatur-Rückkopplung (Schalter-Entität)
+
+- **Raumtemperatur-Rückkopplung** - Wenn aktiviert, wird zusätzlich zum aktiven Berechnungsmodus `Raumeinfluss × (T_raum_soll - T_raum_ist)` zur Vorlauftemperatur addiert. Benötigt einen Raumsensor.
 
 ### Funktionsweise
 
@@ -274,13 +299,20 @@ Alle Heizparameter können jederzeit über die erstellten Number-Entitäten ange
 T_vorlauf = T_raum_soll + Steilheit × (T_raum_soll - T_außen) + Niveau
 ```
 
-**Mit Raumtemperatur-Modus:**
+**Exponent-Modus:**
 ```
-T_vorlauf = T_raum_soll + Steilheit × (T_raum_soll - T_außen) + Niveau
-            + Faktor × (T_raum_soll - T_raum_ist)
+diff = max(T_raum_soll - T_außen, 0.0)
+T_vorlauf = T_raum_soll + Steilheit × 20 × (diff / 20)^(1 / 1.3) + Niveau
 ```
 
-Ist der Raum kälter als der Sollwert, steigt die Vorlauftemperatur; ist er wärmer, sinkt sie. `Faktor` ist der **Raumeinfluss** (Standard 1.0, dimensionslos): bei 1.0 ändert jedes Kelvin Raumabweichung die Vorlauftemperatur um 1 K. Die Entität Raumeinfluss existiert nur, wenn ein Raumsensor konfiguriert ist.
+Wendet einen Heizkörper-Exponenten von 1/1.3 (~0.77) an, um die reale Wärmeabgabe von Heizkörpern abzubilden — fällt stark ab, wenn sich die Außentemperatur der Raum-Solltemperatur nähert.
+
+**Raumtemperatur-Rückkopplung (optional, in jedem Modus):**
+```
+T_vorlauf = T_vorlauf + Faktor × (T_raum_soll - T_raum_ist)
+```
+
+Ist der Raum kälter als der Sollwert, steigt die Vorlauftemperatur; ist er wärmer, sinkt sie. `Faktor` ist der **Raumeinfluss** (Standard 1.0, dimensionslos): bei 1.0 ändert jedes Kelvin Raumabweichung die Vorlauftemperatur um 1 K. Die Number-Entität Raumeinfluss und der Schalter Raumtemperatur-Rückkopplung existieren nur, wenn ein Raumsensor konfiguriert ist.
 
 Das Ergebnis wird zwischen minimaler und maximaler Vorlauftemperatur begrenzt.
 
@@ -323,6 +355,9 @@ Die Integration erstellt folgende Entitäten:
 #### Select-Entität
 - `select.[name]_berechnungsmodus` - Berechnungsmodus
 
+#### Schalter-Entität
+- `switch.[name]_raumtemperatur_rueckkopplung` - Raumtemperatur-Rückkopplung (nur mit Raumsensor)
+
 ### Sensor-Attribute
 
 Der Vorlauftemperatur-Sensor bietet zusätzliche Attribute:
@@ -331,6 +366,7 @@ Der Vorlauftemperatur-Sensor bietet zusätzliche Attribute:
 outdoor_temperature: 5.2
 room_temperature_actual: 21.3  # falls Raumsensor konfiguriert
 room_influence: 1.0  # falls Raumsensor konfiguriert
+room_feedback: false  # falls Raumsensor konfiguriert
 curve_slope: 1.4
 curve_level: 0.0
 room_temperature_target: 20.0
@@ -390,6 +426,10 @@ title: Heizkurve
 | `show_grid`   | Gitterlinien im Hintergrund ein-/ausblenden                | `true`        |
 
 Der Graph zeigt die berechnete Kurve über den eingestellten Außentemperaturbereich, gestrichelte Linien für Min./Max.-Vorlauftemperatur sowie einen Marker mit schattiertem Band für die aktuelle Vorlauftemperatur ± Hysterese. Niveau und Hysterese werden in Kelvin (K) angezeigt, da es sich um Temperatur-*Differenzen* handelt, nicht um absolute Temperaturen. Die Card folgt automatisch der in Home Assistant eingestellten Sprache (Deutsch/Englisch) und dem Einheitensystem (°C/°F).
+
+<p align="center">
+  <img src="heating_curve_card.png" width="500" alt="Heating Curve Card">
+</p>
 
 ### Support
 

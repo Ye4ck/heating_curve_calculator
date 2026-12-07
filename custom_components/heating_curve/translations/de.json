@@ -25,10 +25,14 @@
   "options": {
     "step": {
       "init": {
-        "title": "Raumsensor anpassen",
-        "description": "Ändern Sie den Raumtemperatursensor. Alle anderen Parameter können über die Number- und Select-Entitäten angepasst werden.",
+        "title": "Sensoren anpassen",
+        "description": "Ändern Sie die Temperatursensoren. Alle anderen Parameter können über die Number- und Select-Entitäten angepasst werden.",
         "data": {
+          "outdoor_sensor": "Außentemperatur Sensor",
           "room_sensor": "Raumtemperatur Sensor (optional)"
+        },
+        "data_description": {
+          "room_sensor": "Optional: Sensor für Raumtemperatur-Rückkopplung"
         }
       }
     }
@@ -36,8 +40,8 @@
   "selector": {
     "calculation_mode": {
       "options": {
-        "classic": "Klassisch (ohne Raumtemperatur)",
-        "with_room_temp": "Mit Raumtemperatur-Rückkopplung"
+        "classic": "Klassisch (linear)",
+        "exponent": "Exponent (EN-442-Heizkörperkurve)"
       }
     }
   },
@@ -70,8 +74,13 @@
         "name": "Berechnungsmodus",
         "state": {
           "classic": "Klassisch",
-          "with_room_temp": "Mit Raumtemperatur"
+          "exponent": "Exponent"
         }
+      }
+    },
+    "switch": {
+      "room_feedback": {
+        "name": "Raumtemperatur-Rückkopplung"
       }
     },
     "sensor": {

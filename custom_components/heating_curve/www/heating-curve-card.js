@@ -10,7 +10,10 @@ const HC_STRINGS = {
     hysteresis: "Hysteresis",
     mode: "Mode",
     modeClassic: "Classic",
-    modeRoomTemp: "Room temp.",
+    modeExponent: "Exponent",
+    feedback: "Room feedback",
+    feedbackOn: "On",
+    feedbackOff: "Off",
     pickerDescription:
       "Displays the Heating Curve Calculator's curve as a graph, including the current operating point and hysteresis band.",
     editorEntity: "Flow temperature sensor",
@@ -33,7 +36,10 @@ const HC_STRINGS = {
     hysteresis: "Hysterese",
     mode: "Modus",
     modeClassic: "Klassisch",
-    modeRoomTemp: "Raumtemp.",
+    modeExponent: "Exponent",
+    feedback: "Raum-Rückkopplung",
+    feedbackOn: "An",
+    feedbackOff: "Aus",
     pickerDescription:
       "Zeigt die Heizkurve des Heating Curve Calculator als Graph inkl. aktuellem Betriebspunkt und Hysterese-Band.",
     editorEntity: "Vorlauftemperatur-Sensor",
@@ -135,8 +141,14 @@ class HeatingCurveCard extends HTMLElement {
     this._content = true;
   }
 
-  _calcFlow(outdoor, target, slope, level, minFlow, maxFlow, roomDeviation) {
-    let flow = target + slope * (target - outdoor) + level + roomDeviation;
+  _calcFlow(outdoor, target, slope, level, minFlow, maxFlow, roomDeviation, mode) {
+    let flow;
+    if (mode === "exponent") {
+      const diff = Math.max(target - outdoor, 0.0);
+      flow = target + slope * 20.0 * Math.pow(diff / 20.0, 1.0 / 1.3) + level + roomDeviation;
+    } else {
+      flow = target + slope * (target - outdoor) + level + roomDeviation;
+    }
     flow = Math.max(minFlow, Math.min(maxFlow, flow));
     return flow;
   }
@@ -164,8 +176,9 @@ class HeatingCurveCard extends HTMLElement {
     const flowNow = hcFromDisplayAbs(flowNowRaw, displayUnit);
 
     const influence = Number(attrs.room_influence ?? 1.0);
+    const roomFeedback = attrs.room_feedback === true || attrs.room_feedback === "on";
     const roomDeviation =
-      mode === "with_room_temp" && roomActual != null
+      roomFeedback && roomActual != null
         ? influence * (target - Number(roomActual))
         : 0;
 
@@ -188,7 +201,7 @@ class HeatingCurveCard extends HTMLElement {
     let d = "";
     for (let i = 0; i <= steps; i++) {
       const outdoor = minX + ((maxX - minX) * i) / steps;
-      const flow = this._calcFlow(outdoor, target, slope, level, minFlow, maxFlow, roomDeviation);
+      const flow = this._calcFlow(outdoor, target, slope, level, minFlow, maxFlow, roomDeviation, mode);
       const px = xToPx(outdoor);
       const py = yToPx(flow);
       d += i === 0 ? `M ${px} ${py}` : ` L ${px} ${py}`;
@@ -252,7 +265,8 @@ class HeatingCurveCard extends HTMLElement {
       <span>${t.slope}: <b>${slope}</b></span>
       <span>${t.level}: <b>${level.toFixed(1)} K</b></span>
       <span>${t.hysteresis}: <b>${hysteresis.toFixed(1)} K</b></span>
-      <span>${t.mode}: <b>${mode === "with_room_temp" ? t.modeRoomTemp : t.modeClassic}</b></span>
+      <span>${t.mode}: <b>${mode === "classic" ? t.modeClassic : t.modeExponent}</b></span>
+      ${attrs.room_feedback != null ? `<span>${t.feedback}: <b>${roomFeedback ? t.feedbackOn : t.feedbackOff}</b></span>` : ""}
     `;
   }
 
